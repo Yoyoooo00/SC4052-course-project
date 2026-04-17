@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>PaperDigest</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='styles.css') }}" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="hero">
+        <p class="eyebrow">Research Paper Summarization-as-a-Service</p>
+        <h1>PaperDigest</h1>
+        <p class="lead">
+          Upload an academic PDF and let the backend call a real local AI model to
+          generate a structured summary.
+        </p>
+      </section>
+
+      <section class="card">
+        <form action="/summarize" method="post" enctype="multipart/form-data">
+          <label for="paper" class="label">Choose a paper PDF</label>
+          <input id="paper" name="paper" type="file" accept=".pdf" required />
+
+          <div class="form-grid">
+            <div>
+              <label for="model_name" class="label">Primary model</label>
+              <select id="model_name" name="model_name">
+                <option value="llama3.2:3b" {% if selected_model == "llama3.2:3b" or not selected_model %}selected{% endif %}>llama3.2:3b</option>
+                <option value="qwen2.5:3b" {% if selected_model == "qwen2.5:3b" %}selected{% endif %}>qwen2.5:3b</option>
+                <option value="phi3:mini" {% if selected_model == "phi3:mini" %}selected{% endif %}>phi3:mini</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="compare_model" class="label">Compare with</label>
+              <select id="compare_model" name="compare_model">
+                <option value="qwen2.5:3b" {% if selected_compare_model == "qwen2.5:3b" or not selected_compare_model %}selected{% endif %}>qwen2.5:3b</option>
+                <option value="llama3.2:3b" {% if selected_compare_model == "llama3.2:3b" %}selected{% endif %}>llama3.2:3b</option>
+                <option value="phi3:mini" {% if selected_compare_model == "phi3:mini" %}selected{% endif %}>phi3:mini</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="style-row">
+            <div>
+              <label for="summary_style" class="label">Summary style</label>
+              <select id="summary_style" name="summary_style">
+                <option value="academic" {% if selected_summary_style == "academic" or not selected_summary_style %}selected{% endif %}>Academic</option>
+                <option value="concise" {% if selected_summary_style == "concise" %}selected{% endif %}>Concise</option>
+                <option value="plain" {% if selected_summary_style == "plain" %}selected{% endif %}>Plain English</option>
+              </select>
+            </div>
+          </div>
+
+          <label class="toggle">
+            <input type="checkbox" name="compare_mode" {% if compare_mode %}checked{% endif %} />
+            <span>Enable Compare Models view</span>
+          </label>
+
+          <button type="submit">Generate Summary</button>
+        </form>
+
+        <p class="hint">
+          Install and start <code>Ollama</code> first, then pull one local model.
+          If Ollama is not running, the app falls back to a simple non-LLM summarizer.
+        </p>
+
+        {% if error %}
+        <p class="error">{{ error }}</p>
+        {% endif %}
+      </section>
+
+      {% if summary %}
+      <section class="results">
+        <div class="card card-wide">
+          <p class="result-label">Uploaded file</p>
+          <p>{{ filename }}</p>
+          <p class="engine">Engine: {{ summary.stats.engine }}</p>
+          <p class="engine">Summary style: {{ summary.stats.style }}</p>
+          <h2>{{ summary.title }}</h2>
+          <p>{{ summary.overview }}</p>
+        </div>
+
+        <div class="card card-wide">
+          <h3>Plain-Language Summary</h3>
+          <p>{{ summary.plain_language_summary }}</p>
+          <h3>Main Contribution</h3>
+          <p>{{ summary.main_contribution }}</p>
+          <h3>Coding Pipeline</h3>
+          <p>{{ summary.coding_pipeline }}</p>
+        </div>
+
+        <div class="card card-wide">
+          <h3>Key Points</h3>
+          <ul>
+            {% for point in summary.key_points %}
+            <li>{{ point }}</li>
+            {% endfor %}
+          </ul>
+        </div>
+
+        <div class="card card-wide">
+          <h3>Keywords</h3>
+          <div class="tags">
+            {% for keyword in summary.keywords %}
+            <span class="tag">{{ keyword }}</span>
+            {% endfor %}
+          </div>
+        </div>
+
+        <div class="card card-wide">
+          <h3>Structured Sections</h3>
+          {% for label, text in summary.sections.items() %}
+          {% if label != "Coding Pipeline" %}
+          <article class="section-block">
+            <h4>{{ label }}</h4>
+            <p>{{ text }}</p>
+          </article>
+          {% endif %}
+          {% endfor %}
+        </div>
+
+        <div class="card card-wide">
+          <h3>Extraction Stats</h3>
+          <p>Characters extracted: {{ summary.stats.characters }}</p>
+          <p>Sentences analyzed: {{ summary.stats.sentences }}</p>
+          <p>Requested model: {{ summary.stats.model }}</p>
+          <p>Summary style: {{ summary.stats.style }}</p>
+        </div>
+      </section>
+      {% endif %}
+
+      {% if comparison %}
+      <section class="results">
+        <div class="card">
+          <p class="result-label">Uploaded file</p>
+          <p>{{ filename }}</p>
+          <h2>Model Comparison</h2>
+          <p>Characters extracted: {{ comparison.shared_stats.characters }}</p>
+          <p>Sentences analyzed: {{ comparison.shared_stats.sentences }}</p>
+          <p>Summary style: {{ comparison.shared_stats.style }}</p>
+        </div>
+
+        <div class="compare-grid">
+          {% for item in [comparison.primary, comparison.secondary] %}
+          <article class="card compare-card">
+            <p class="engine">Engine: {{ item.stats.engine }}</p>
+            <h3>{{ item.title }}</h3>
+            <p><strong>Overview:</strong> {{ item.overview }}</p>
+            <p><strong>Plain-Language Summary:</strong> {{ item.plain_language_summary }}</p>
+            <p><strong>Main Contribution:</strong> {{ item.main_contribution }}</p>
+            <p><strong>Coding Pipeline:</strong> {{ item.coding_pipeline }}</p>
+
+            <h4>Key Points</h4>
+            <ul>
+              {% for point in item.key_points %}
+              <li>{{ point }}</li>
+              {% endfor %}
+            </ul>
+
+            <h4>Keywords</h4>
+            <div class="tags">
+              {% for keyword in item.keywords %}
+              <span class="tag">{{ keyword }}</span>
+              {% endfor %}
+            </div>
+
+            <h4>Structured Sections</h4>
+            {% for label, text in item.sections.items() %}
+            {% if label != "Coding Pipeline" %}
+            <article class="section-block">
+              <h5>{{ label }}</h5>
+              <p>{{ text }}</p>
+            </article>
+            {% endif %}
+            {% endfor %}
+          </article>
+          {% endfor %}
+        </div>
+      </section>
+      {% endif %}
+    </main>
+  </body>
+</html>
